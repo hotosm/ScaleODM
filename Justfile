@@ -126,7 +126,7 @@ check-versions expected="":
 
 # Seed local RustFS with example imagery from public bucket
 [private]
-_seed-example-imagery:
+_seed-example-imagery dataset="freetown-mini":
   #!/usr/bin/env bash
   set -euo pipefail
 
@@ -193,7 +193,7 @@ _seed-example-imagery:
         > /tmp/rclone.conf
 
       rclone --config /tmp/rclone.conf sync \
-        public:dronetm-testdata/freetown-mini/ \
+        public:dronetm-testdata/{{dataset}}/ \
         local:scaleodm-test/test/ \
         --create-empty-src-dirs \
         --progress
@@ -210,8 +210,8 @@ _seed-example-imagery:
 example-manual:
   go run examples/manual_workflow.go
 
-# Example the API usage with curl
-example-curl:
+# Example the API usage with curl, e.g. `just example-curl freetown-thermal-mini thermal`
+example-curl dataset="freetown-mini" mode="standard":
   #!/usr/bin/env bash
   set -euo pipefail
   trap 'docker compose down --remove-orphans' EXIT
@@ -219,7 +219,7 @@ example-curl:
   SCALEODM_LOCAL_S3_ENDPOINT=http://localhost:31102 AWS_ACCESS_KEY_ID=admin AWS_SECRET_ACCESS_KEY=somelongpassword just k8s cluster-available
   just test build-api-image
   docker compose down --remove-orphans
-  SCALEODM_LOCAL_S3_ENDPOINT=http://localhost:31102 AWS_ACCESS_KEY_ID=admin AWS_SECRET_ACCESS_KEY=somelongpassword just _seed-example-imagery
+  SCALEODM_LOCAL_S3_ENDPOINT=http://localhost:31102 AWS_ACCESS_KEY_ID=admin AWS_SECRET_ACCESS_KEY=somelongpassword just _seed-example-imagery {{dataset}}
 
   if [ -z "${SCALEODM_WORKFLOW_S3_ENDPOINT:-}" ]; then
     TALOS_GATEWAY_IP=$(docker network inspect scaleodm-test 2>/dev/null | jq -r '.[0].IPAM.Config[0].Gateway // ""' 2>/dev/null || true)
@@ -254,7 +254,7 @@ example-curl:
     --arg writeS3Path "$WRITE_S3_PATH" \
     --arg s3Endpoint "$SCALEODM_WORKFLOW_S3_ENDPOINT" \
     --arg s3Region "us-east-1" \
-    --arg processingMode "standard" \
+    --arg processingMode "{{mode}}" \
     --argjson s3ScanDepth 1 \
     --arg options '[{"name":"fast-orthophoto","value":true}]' \
     '{name: $name, readS3Path: $readS3Path, writeS3Path: $writeS3Path, s3Endpoint: $s3Endpoint, s3Region: $s3Region, processingMode: $processingMode, s3ScanDepth: $s3ScanDepth, options: $options}')

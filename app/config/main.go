@@ -66,7 +66,7 @@ var SCALEODM_ODM_IMAGE = cmp.Or(
 // SCALEODM_THERMAL_IMAGE converts DJI thermal photos. x86_64 only (DJI Thermal SDK).
 var SCALEODM_THERMAL_IMAGE = cmp.Or(
 	os.Getenv("SCALEODM_THERMAL_IMAGE"),
-	"ghcr.io/hotosm/dji-thermal-convert:0.1.0",
+	"ghcr.io/hotosm/dji-thermal-convert:0.1.1",
 )
 
 // Repos allowed for the per-task odmImage override, comma separated, any tag.
