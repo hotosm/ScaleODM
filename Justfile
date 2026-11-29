@@ -210,7 +210,7 @@ _seed-example-imagery dataset="freetown-mini":
 example-manual:
   go run examples/manual_workflow.go
 
-# Example the API usage with curl, e.g. `just example-curl freetown-thermal-mini thermal`
+# Example the API usage with curl, e.g. `just example-curl freetown-thermal thermal`
 example-curl dataset="freetown-mini" mode="standard":
   #!/usr/bin/env bash
   set -euo pipefail
