@@ -97,6 +97,8 @@ func (r *reconciler) run(ctx context.Context, interval time.Duration) {
 	defer ticker.Stop()
 	log.Printf("reconciler: started (interval=%s, missing_grace=%s)", interval, r.missingGrace)
 
+	// Sync now, so jobs that finished while the API was down stop blocking new submits.
+	r.syncActiveJobs(ctx)
 	for {
 		select {
 		case <-ctx.Done():

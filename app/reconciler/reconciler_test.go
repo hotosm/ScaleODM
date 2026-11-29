@@ -154,6 +154,25 @@ func TestSyncJob_AdvancesForwardButNeverRegresses(t *testing.T) {
 	assert.Equal(t, meta.JobRunning, job.JobStatus)
 }
 
+// A job that failed while the API was down must not wait a full interval to be synced.
+func TestRun_SyncsImmediatelyOnStart(t *testing.T) {
+	database, cleanup := testutil.TestDB(t)
+	defer cleanup()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store := meta.NewStore(database)
+	wfClient := &fakeWorkflowClient{workflows: map[string]*wfv1.Workflow{"wf": phaseWorkflow(wfv1.WorkflowFailed)}}
+	r := &reconciler{store: store, wfClient: wfClient, missingGrace: time.Minute}
+	newTestJob(t, store, "wf", meta.JobRunning, nil)
+
+	go r.run(ctx, time.Hour)
+
+	require.Eventually(t, func() bool {
+		job, err := store.GetJob(ctx, "wf")
+		return err == nil && job.JobStatus == meta.JobFailed
+	}, 5*time.Second, 50*time.Millisecond)
+}
+
 // Argo can recover from image pull backoff, so the reconciler must not finalize it.
 func TestSyncJob_InfraFailureIsNotPersisted(t *testing.T) {
 	database, cleanup := testutil.TestDB(t)

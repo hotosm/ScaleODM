@@ -248,6 +248,14 @@ example-curl dataset="freetown-mini" mode="standard":
   echo "Starting API..."
   docker compose up --wait --detach --force-recreate api
 
+  # Clip to the site, as drone-tm does, so stray points can't inflate the orthophoto.
+  OPTIONS='[{"name":"fast-orthophoto","value":true}]'
+  BOUNDARY_FILE="examples/curl/{{dataset}}-boundary.geojson"
+  if [ -f "$BOUNDARY_FILE" ]; then
+    echo "Using boundary: ${BOUNDARY_FILE}"
+    OPTIONS=$(jq -c --rawfile boundary "$BOUNDARY_FILE" '. + [{name: "boundary", value: $boundary}]' <<<"$OPTIONS")
+  fi
+
   PAYLOAD=$(jq -n \
     --arg name "curl-test-project" \
     --arg readS3Path "$READ_S3_PATH" \
@@ -256,14 +264,14 @@ example-curl dataset="freetown-mini" mode="standard":
     --arg s3Region "us-east-1" \
     --arg processingMode "{{mode}}" \
     --argjson s3ScanDepth 1 \
-    --arg options '[{"name":"fast-orthophoto","value":true}]' \
+    --arg options "$OPTIONS" \
     '{name: $name, readS3Path: $readS3Path, writeS3Path: $writeS3Path, s3Endpoint: $s3Endpoint, s3Region: $s3Region, processingMode: $processingMode, s3ScanDepth: $s3ScanDepth, options: $options}')
 
   echo "Creating task with curl..."
-  CREATE_RESPONSE=$(curl -fsS \
+  CREATE_RESPONSE=$(curl -sS --fail-with-body \
     -X POST "${API_URL}/task/new" \
     -H "Content-Type: application/json" \
-    --data "${PAYLOAD}")
+    --data "${PAYLOAD}") || { echo "Create failed: ${CREATE_RESPONSE}"; exit 1; }
   echo "Create response: ${CREATE_RESPONSE}"
 
   UUID=$(printf "%s" "${CREATE_RESPONSE}" | jq -r '.uuid // ""')
