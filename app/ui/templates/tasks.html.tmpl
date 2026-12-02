@@ -3,6 +3,7 @@
 <section class="panel">
   {{ template "layout.pagination" . }}
   <h1>Jobs</h1>
+  <p>{{ .Queue.ActiveJobs }} active job(s){{ if .Queue.Remaining }}, ~{{ .Queue.Remaining }} of processing left (estimate){{ end }}</p>
   <form class="filters" method="get" action="/ui">
     <label>
       Status
@@ -28,6 +29,7 @@
         <th class="started">Started</th>
         <th class="progress">Progress</th>
         <th class="image-count">Images</th>
+        <th class="est-duration">Est. left</th>
         <th class="run-duration">Ran for</th>
         <th class="result">Status</th>
       </tr>
@@ -45,6 +47,7 @@
         <td class="started">{{ .StartedAt }}</td>
         <td class="progress">{{ .Progress }}%</td>
         <td class="image-count">{{ .ImageCount }}</td>
+        <td class="est-duration">{{ if .Estimate }}~{{ .Estimate }}{{ end }}</td>
         <td class="run-duration" title="Job ended at {{ .CompletedAt }}">{{ .RunDuration }}</td>
         <td class="result">
           <div class="status status-{{ .Status }}">{{ .StatusLabel }}</div>
@@ -53,7 +56,7 @@
       </tr>
       {{ else }}
       <tr>
-        <td colspan="8">No tasks found.</td>
+        <td colspan="9">No tasks found.</td>
       </tr>
       {{ end }}
     </tbody>

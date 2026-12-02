@@ -79,6 +79,8 @@ spec:
               value: {{ .Values.config.s3EndpointPolicy.enforceAllowlist | quote }}
             - name: SCALEODM_ALLOWED_S3_ENDPOINTS
               value: {{ .Values.config.s3EndpointPolicy.allowedEndpoints | quote }}
+            - name: SCALEODM_MAX_PARALLEL_JOBS
+              value: {{ .Values.argo.controller.parallelism | quote }}
             - name: SCALEODM_WORKFLOW_MISSING_GRACE_SECONDS
               value: {{ .Values.config.workflowMissingGraceSeconds | quote }}
             - name: SCALEODM_SERVER_READ_HEADER_TIMEOUT_SECONDS

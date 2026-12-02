@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ type taskSummary struct {
 	StartedAt    string `json:"startedAt,omitempty"`
 	CompletedAt  string `json:"completedAt,omitempty"`
 	RunDuration  string `json:"runDuration,omitempty"`
+	Estimate     string `json:"estimate,omitempty"`
 	CreatedAtAgo string `json:"createdAtAgo"`
 	ImageCount   int    `json:"imageCount"`
 	ErrorMessage string `json:"errorMessage"`
@@ -57,9 +59,15 @@ type taskDetail struct {
 	Assets  []taskAsset  `json:"assets"`
 }
 
+type queueSummary struct {
+	ActiveJobs int    `json:"activeJobs"`
+	Remaining  string `json:"remaining,omitempty"`
+}
+
 type tasksPageData struct {
 	Title      string
 	ReadOnly   bool
+	Queue      queueSummary
 	Tasks      []taskSummary
 	Status     string
 	ProjectID  string
@@ -120,7 +128,45 @@ func getImageCount(metadata []byte) int {
 	return 0
 }
 
-func toTaskSummary(job *meta.JobMetadata, now time.Time) taskSummary {
+func estimateRemaining(job *meta.JobMetadata, secondsPerImage float64, now time.Time) time.Duration {
+	seconds := float64(getImageCount(job.Metadata)) * secondsPerImage
+	left := time.Duration(seconds * float64(time.Second))
+	if job.StartedAt != nil {
+		left -= now.Sub(*job.StartedAt)
+	}
+	return max(left, 0)
+}
+
+// Running jobs take slots first, then queued jobs oldest first.
+// parallelism 0 is unlimited.
+func toQueueSummary(active []*meta.JobMetadata, secondsPerImage float64, parallelism int, now time.Time) queueSummary {
+	jobs := slices.Clone(active)
+	slices.SortFunc(jobs, func(a, b *meta.JobMetadata) int {
+		if a.StartedAt != nil && b.StartedAt == nil {
+			return -1
+		}
+		if a.StartedAt == nil && b.StartedAt != nil {
+			return 1
+		}
+		return a.CreatedAt.Compare(b.CreatedAt)
+	})
+
+	if parallelism <= 0 {
+		parallelism = max(len(jobs), 1)
+	}
+	slots := make([]time.Duration, parallelism)
+	for _, job := range jobs {
+		free := slices.Index(slots, slices.Min(slots))
+		slots[free] += estimateRemaining(job, secondsPerImage, now)
+	}
+	summary := queueSummary{ActiveJobs: len(active)}
+	if secondsPerImage > 0 {
+		summary.Remaining = formatDuration(slices.Max(slots))
+	}
+	return summary
+}
+
+func toTaskSummary(job *meta.JobMetadata, now time.Time, secondsPerImage float64) taskSummary {
 	statusCode := job.JobStatus.NodeODMCode()
 
 	summary := taskSummary{
@@ -151,11 +197,15 @@ func toTaskSummary(job *meta.JobMetadata, now time.Time) taskSummary {
 	if job.StartedAt != nil && job.CompletedAt != nil {
 		summary.RunDuration = formatDuration(job.CompletedAt.Sub(*job.StartedAt))
 	}
+	estimate := estimateRemaining(job, secondsPerImage, now)
+	if estimate > 0 && !job.JobStatus.IsTerminal() {
+		summary.Estimate = formatDuration(estimate)
+	}
 	return summary
 }
 
-func toTaskDetail(job *meta.JobMetadata, now time.Time) taskDetail {
-	summary := toTaskSummary(job, now)
+func toTaskDetail(job *meta.JobMetadata, now time.Time, secondsPerImage float64) taskDetail {
+	summary := toTaskSummary(job, now, secondsPerImage)
 	detail := taskDetail{
 		Task:    summary,
 		ReadS3:  job.ReadS3Path,

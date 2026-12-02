@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hotosm/scaleodm/app/config"
 	"github.com/hotosm/scaleodm/app/meta"
 	"github.com/hotosm/scaleodm/app/workflows"
 )
@@ -106,18 +107,21 @@ func (h *Handler) handleTasksPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := time.Now().UTC()
+	rate, queue := h.loadQueue(r.Context(), now)
+
 	h.applyLiveStatuses(r.Context(), jobs)
 	jobs = filterJobsByStatus(jobs, status)
 
-	now := time.Now().UTC()
 	tasks := make([]taskSummary, 0, len(jobs))
 	for _, job := range jobs {
-		tasks = append(tasks, toTaskSummary(job, now))
+		tasks = append(tasks, toTaskSummary(job, now, rate))
 	}
 
 	data := tasksPageData{
 		Title:      "ScaleODM UI",
 		ReadOnly:   h.readonly,
+		Queue:      queue,
 		Tasks:      tasks,
 		Status:     status,
 		ProjectID:  projectID,
@@ -170,6 +174,25 @@ func (h *Handler) applyLiveStatuses(ctx context.Context, jobs []*meta.JobMetadat
 	wg.Wait()
 }
 
+// Estimates are optional, so just log rather than break page
+func (h *Handler) secondsPerImage(ctx context.Context) float64 {
+	rate, err := h.metadataStore.SecondsPerImage(ctx)
+	if err != nil {
+		log.Printf("failed to estimate seconds per image: %v", err)
+	}
+	return rate
+}
+
+func (h *Handler) loadQueue(ctx context.Context, now time.Time) (float64, queueSummary) {
+	rate := h.secondsPerImage(ctx)
+	active, err := h.metadataStore.ListActiveJobs(ctx)
+	if err != nil {
+		log.Printf("failed to list active jobs for queue estimate: %v", err)
+		return rate, queueSummary{}
+	}
+	return rate, toQueueSummary(active, rate, config.SCALEODM_MAX_PARALLEL_JOBS, now)
+}
+
 func filterJobsByStatus(jobs []*meta.JobMetadata, status string) []*meta.JobMetadata {
 	status = strings.ToLower(strings.TrimSpace(status))
 	if status == "" {
@@ -208,7 +231,7 @@ func (h *Handler) handleTaskDetailPage(w http.ResponseWriter, r *http.Request) {
 	data := taskDetailPageData{
 		Title:      "Task " + uuid,
 		ReadOnly:   h.readonly,
-		Task:       toTaskDetail(job, time.Now().UTC()),
+		Task:       toTaskDetail(job, time.Now().UTC(), h.secondsPerImage(r.Context())),
 		BannerText: "No authentication is enabled. Use this UI only on trusted internal networks.",
 		Version:    h.version,
 	}
@@ -239,16 +262,19 @@ func (h *Handler) handleTasksJSON(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := time.Now().UTC()
+	rate, queue := h.loadQueue(r.Context(), now)
+
 	h.applyLiveStatuses(r.Context(), jobs)
 	jobs = filterJobsByStatus(jobs, status)
 
-	now := time.Now().UTC()
 	tasks := make([]taskSummary, 0, len(jobs))
 	for _, job := range jobs {
-		tasks = append(tasks, toTaskSummary(job, now))
+		tasks = append(tasks, toTaskSummary(job, now, rate))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"queue":   queue,
 		"tasks":   tasks,
 		"count":   len(tasks),
 		"page":    page,
@@ -274,7 +300,7 @@ func (h *Handler) handleTaskDetailJSON(w http.ResponseWriter, r *http.Request) {
 
 	h.applyLiveStatus(r.Context(), job)
 
-	writeJSON(w, http.StatusOK, toTaskDetail(job, time.Now().UTC()))
+	writeJSON(w, http.StatusOK, toTaskDetail(job, time.Now().UTC(), h.secondsPerImage(r.Context())))
 }
 
 // handleTaskOutput streams the workflow's log directly to the client as

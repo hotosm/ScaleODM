@@ -612,6 +612,30 @@ func (s *Store) ListActiveJobs(ctx context.Context) ([]*JobMetadata, error) {
 	return jobs, nil
 }
 
+const estimateSampleSize = 50
+
+// SecondsPerImage averages recent completed jobs, or returns 0 with no history.
+func (s *Store) SecondsPerImage(ctx context.Context) (float64, error) {
+	query := `
+		SELECT COALESCE(SUM(EXTRACT(EPOCH FROM completed_at - started_at))
+		       / NULLIF(SUM((metadata->>'image_count')::int), 0), 0)::float8
+		FROM (
+			SELECT started_at, completed_at, metadata
+			FROM scaleodm_job_metadata
+			WHERE job_status = 'completed'
+			  AND started_at IS NOT NULL
+			  AND (metadata->>'image_count')::int > 0
+			ORDER BY completed_at DESC
+			LIMIT $1
+		) recent
+	`
+	var rate float64
+	if err := s.db.Pool.QueryRow(ctx, query, estimateSampleSize).Scan(&rate); err != nil {
+		return 0, fmt.Errorf("failed to compute seconds per image: %w", err)
+	}
+	return rate, nil
+}
+
 // FindActiveJobByWritePath returns the newest unfinished job for writePath, or nil.
 func (s *Store) FindActiveJobByWritePath(ctx context.Context, writePath string) (*JobMetadata, error) {
 	query := `
