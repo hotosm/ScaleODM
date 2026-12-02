@@ -141,6 +141,7 @@ th.progress,
 td.progress,
 th.image-count,
 td.image-count,
+td.est-duration,
 td.run-duration {
   text-align: right;
   font-variant-numeric: tabular-nums;

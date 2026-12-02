@@ -14,6 +14,7 @@
     <div><strong>Created:</strong> {{ .Task.Task.CreatedAt }}</div>
     <div><strong>Started:</strong> {{ .Task.Task.StartedAt }}</div>
     <div><strong>Completed:</strong> {{ .Task.Task.CompletedAt }}</div>
+    {{ if .Task.Task.Estimate }}<div><strong>Estimated time left:</strong> ~{{ .Task.Task.Estimate }}</div>{{ end }}
     <div><strong>Read path:</strong> <code>{{ .Task.ReadS3 }}</code></div>
     <div><strong>Write path:</strong> <code>{{ .Task.WriteS3 }}</code></div>
     <div><strong>Region:</strong> {{ .Task.Region }}</div>
