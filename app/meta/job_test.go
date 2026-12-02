@@ -461,6 +461,30 @@ func TestListActiveJobs_IncludesOldJobsAndSkipsTerminal(t *testing.T) {
 	assert.Equal(t, "old-running", jobs[0].WorkflowName)
 }
 
+func TestSecondsPerImage(t *testing.T) {
+	db, cleanup := testutil.TestDB(t)
+	defer cleanup()
+	store := NewStore(db)
+	ctx := context.Background()
+
+	rate, err := store.SecondsPerImage(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, rate, "no history yet")
+
+	// 100 images in 1000s and 300 images in 1000s => 2000s / 400 images.
+	for name, images := range map[string]int{"small": 100, "large": 300} {
+		_, err := store.CreateJob(ctx, name, "project", "s3://bucket/in/", "s3://bucket/out/", nil, "us-east-1", map[string]any{"image_count": images})
+		require.NoError(t, err)
+		require.NoError(t, store.UpdateJobStatus(ctx, name, JobCompleted, nil))
+	}
+	_, err = db.Pool.Exec(ctx, `UPDATE scaleodm_job_metadata SET started_at = completed_at - INTERVAL '1000 seconds'`)
+	require.NoError(t, err)
+
+	rate, err = store.SecondsPerImage(ctx)
+	require.NoError(t, err)
+	assert.InDelta(t, 5.0, rate, 0.001)
+}
+
 func TestFindActiveJobByWritePath(t *testing.T) {
 	db, cleanup := testutil.TestDB(t)
 	defer cleanup()
